@@ -1,0 +1,416 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Ollama-compatible API",
+    "version": "1.0.0",
+    "description": "Endpoints Open WebUI's backend calls on OLLAMA_BASE_URL (see backend/open_webui/routers/ollama.py). Implement these on your custom AI Backend server so Open WebUI can talk to it as if it were Ollama. Endpoints marked REQUIRED are needed for basic chat + model listing to work; others are used by optional features."
+  },
+  "paths": {
+    "/api/version": {
+      "get": {
+        "summary": "REQUIRED. Used for the connection health check when you add/verify a backend URL in Admin Settings > Connections.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "version": { "type": "string", "example": "0.5.1" } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tags": {
+      "get": {
+        "summary": "REQUIRED. Lists installed models — populates the model picker in the chat UI.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": { "type": "string", "example": "llama3.2:3b" },
+                          "model": { "type": "string", "example": "llama3.2:3b" },
+                          "modified_at": { "type": "string", "format": "date-time" },
+                          "size": { "type": "integer", "example": 2019393189 },
+                          "digest": { "type": "string" },
+                          "details": {
+                            "type": "object",
+                            "properties": {
+                              "parent_model": { "type": "string" },
+                              "format": { "type": "string", "example": "gguf" },
+                              "family": { "type": "string", "example": "llama" },
+                              "families": { "type": "array", "items": { "type": "string" } },
+                              "parameter_size": { "type": "string", "example": "3.2B" },
+                              "quantization_level": { "type": "string", "example": "Q4_K_M" }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ps": {
+      "get": {
+        "summary": "OPTIONAL. Lists currently loaded/running models (used for a status indicator).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": { "type": "string" },
+                          "model": { "type": "string" },
+                          "size": { "type": "integer" },
+                          "expires_at": { "type": "string", "format": "date-time" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/show": {
+      "post": {
+        "summary": "OPTIONAL. Returns model details/metadata (context length, template, etc.) shown in model info panels.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["model"],
+                "properties": { "model": { "type": "string", "example": "llama3.2:3b" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "modelfile": { "type": "string" },
+                    "parameters": { "type": "string" },
+                    "template": { "type": "string" },
+                    "details": { "type": "object" },
+                    "model_info": { "type": "object" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat": {
+      "post": {
+        "summary": "REQUIRED for chat. Main chat completion endpoint — streamed as newline-delimited JSON when stream=true.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["model", "messages"],
+                "properties": {
+                  "model": { "type": "string", "example": "llama3.2:3b" },
+                  "messages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["role"],
+                      "properties": {
+                        "role": { "type": "string", "enum": ["system", "user", "assistant", "tool"] },
+                        "content": { "type": "string", "nullable": true },
+                        "images": { "type": "array", "items": { "type": "string" }, "description": "base64-encoded images" },
+                        "tool_calls": { "type": "array", "items": { "type": "object" } }
+                      }
+                    }
+                  },
+                  "format": { "description": "'json' or a JSON schema object, for structured output" },
+                  "options": { "type": "object", "description": "temperature, num_ctx, top_p, etc." },
+                  "stream": { "type": "boolean", "default": true },
+                  "keep_alive": {},
+                  "tools": { "type": "array", "items": { "type": "object" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stream of NDJSON objects (if stream=true), each shaped like the single-object schema below; final object has done=true. If stream=false, a single JSON object is returned instead.",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "model": { "type": "string" },
+                    "created_at": { "type": "string", "format": "date-time" },
+                    "message": {
+                      "type": "object",
+                      "properties": {
+                        "role": { "type": "string", "example": "assistant" },
+                        "content": { "type": "string" },
+                        "tool_calls": { "type": "array", "items": { "type": "object" } }
+                      }
+                    },
+                    "done": { "type": "boolean" },
+                    "done_reason": { "type": "string" },
+                    "total_duration": { "type": "integer" },
+                    "eval_count": { "type": "integer" },
+                    "prompt_eval_count": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/generate": {
+      "post": {
+        "summary": "OPTIONAL. Raw text-completion endpoint (non-chat). Used by some background/task features.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["model"],
+                "properties": {
+                  "model": { "type": "string" },
+                  "prompt": { "type": "string" },
+                  "suffix": { "type": "string" },
+                  "images": { "type": "array", "items": { "type": "string" } },
+                  "format": {},
+                  "options": { "type": "object" },
+                  "system": { "type": "string" },
+                  "template": { "type": "string" },
+                  "context": { "type": "array", "items": { "type": "integer" } },
+                  "stream": { "type": "boolean", "default": true },
+                  "raw": { "type": "boolean" },
+                  "keep_alive": {}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stream of NDJSON objects, each with a 'response' text chunk; final object has done=true.",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "model": { "type": "string" },
+                    "created_at": { "type": "string", "format": "date-time" },
+                    "response": { "type": "string" },
+                    "done": { "type": "boolean" },
+                    "context": { "type": "array", "items": { "type": "integer" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/embed": {
+      "post": {
+        "summary": "REQUIRED only if you use local embedding models for RAG/knowledge search. Batch-capable embeddings endpoint.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["model", "input"],
+                "properties": {
+                  "model": { "type": "string" },
+                  "input": { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "model": { "type": "string" },
+                    "embeddings": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/embeddings": {
+      "post": {
+        "summary": "OPTIONAL legacy single-prompt embeddings endpoint (superseded by /api/embed).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["model", "prompt"],
+                "properties": { "model": { "type": "string" }, "prompt": { "type": "string" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "embedding": { "type": "array", "items": { "type": "number" } } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pull": {
+      "post": {
+        "summary": "Used by Admin Settings > Models to download a model. Your search-models page already has an equivalent (/v1/models/pull) — this is the shape Open WebUI's built-in model manager expects instead.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["model"],
+                "properties": { "model": { "type": "string" }, "insecure": { "type": "boolean" }, "stream": { "type": "boolean", "default": true } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stream of NDJSON progress objects.",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "example": "pulling manifest" },
+                    "digest": { "type": "string" },
+                    "total": { "type": "integer" },
+                    "completed": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/push": {
+      "delete": {
+        "summary": "OPTIONAL. Pushes a local model to a remote registry (rarely used from the UI; admin-only feature).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["model"],
+                "properties": { "model": { "type": "string" }, "insecure": { "type": "boolean" }, "stream": { "type": "boolean" } }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Stream of NDJSON status objects." } }
+      }
+    },
+    "/api/create": {
+      "post": {
+        "summary": "OPTIONAL. Creates a custom model from a Modelfile (used by Open WebUI's 'create model' UI).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["model"],
+                "properties": { "model": { "type": "string" }, "modelfile": { "type": "string" }, "stream": { "type": "boolean" } }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Stream of NDJSON status objects." } }
+      }
+    },
+    "/api/copy": {
+      "post": {
+        "summary": "OPTIONAL. Duplicates a model under a new name.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["source", "destination"],
+                "properties": { "source": { "type": "string" }, "destination": { "type": "string" } }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "OK, empty body" } }
+      }
+    },
+    "/api/delete": {
+      "delete": {
+        "summary": "OPTIONAL. Deletes a model from disk (your search-models page already covers this via DELETE /v1/models/{model}).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "required": ["model"], "properties": { "model": { "type": "string" } } }
+            }
+          }
+        },
+        "responses": { "200": { "description": "OK, empty body" } }
+      }
+    }
+  }
+}
