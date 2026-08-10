@@ -52,6 +52,7 @@
 	import PinSlash from '$lib/components/icons/PinSlash.svelte';
 	import GlobeAlt from '$lib/components/icons/GlobeAlt.svelte';
 	import LockClosed from '$lib/components/icons/LockClosed.svelte';
+	import ArrowPath from '$lib/components/icons/ArrowPath.svelte';
 	import { WEBUI_API_BASE_URL } from '$lib/constants';
 	import { goto } from '$app/navigation';
 
@@ -89,6 +90,7 @@
 
 	let showManageModal = false;
 	let showResetModal = false;
+	let reloadingModels = false;
 	let savingModelOrder = false;
 	let savingModelsSettings = false;
 	let modelOrderDirty = false;
@@ -297,6 +299,12 @@
 				$config?.features?.enable_direct_connections && ($settings?.directConnections ?? null)
 			)
 		);
+	};
+
+	const reloadModelsHandler = async () => {
+		reloadingModels = true;
+		await init();
+		reloadingModels = false;
 	};
 
 	const saveModelOrder = async (orderedModelIds: string[]) => {
@@ -736,7 +744,7 @@
 							data-settings-search
 							class=" w-full text-sm py-1 rounded-r-xl outline-hidden bg-transparent"
 							bind:value={searchValue}
-							placeholder={$i18n.t('Search Models')}
+							placeholder={$i18n.t('Search my Models')}
 						/>
 						{#if searchValue}
 							<div class="self-center pl-1.5 translate-y-[0.5px] rounded-l-xl bg-transparent">
@@ -752,6 +760,44 @@
 							</div>
 						{/if}
 					</div>
+
+					<Tooltip content={$i18n.t('Browse more models on Ollama')}>
+						<button
+							class="flex h-8 shrink-0 items-center gap-1 rounded-xl bg-transparent px-2 text-[13px] font-normal text-gray-700 transition hover:text-gray-900 dark:text-gray-200 dark:hover:text-gray-100"
+							type="button"
+							aria-label={$i18n.t('Browse more models on Ollama')}
+							on:click={() => {
+								window.open('https://ollama.com/search', '_blank', 'noopener,noreferrer');
+							}}
+						>
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								fill="none"
+								viewBox="0 0 24 24"
+								stroke-width="2"
+								stroke="currentColor"
+								class="size-3.5"
+							>
+								<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+							</svg>
+							<span class="hidden sm:inline">{$i18n.t('Browse more models on Ollama')}</span>
+						</button>
+					</Tooltip>
+
+					<Tooltip content={$i18n.t('If you downloaded a new model, click reload to make it searchable')}>
+						<button
+							class="flex h-8 shrink-0 items-center gap-1 rounded-xl bg-transparent px-2 text-[13px] font-normal text-gray-700 transition hover:text-gray-900 disabled:pointer-events-none disabled:opacity-40 dark:text-gray-200 dark:hover:text-gray-100"
+							type="button"
+							disabled={reloadingModels}
+							aria-label={$i18n.t('Reload')}
+							on:click={() => {
+								reloadModelsHandler();
+							}}
+						>
+							<ArrowPath className="size-3.5 {reloadingModels ? 'animate-spin' : ''}" />
+							<span class="hidden sm:inline">{$i18n.t('Reload')}</span>
+						</button>
+					</Tooltip>
 
 					<div
 						class="flex max-w-[60%] shrink-0 items-center gap-1 overflow-x-auto scrollbar-none"
